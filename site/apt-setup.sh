@@ -18,6 +18,7 @@ Types: deb
 URIs: https://packages.litenova.solutions/apt
 Suites: stable
 Components: main
+Architectures: amd64 arm64
 Signed-By: $KEYRING
 EOF
 chmod 0644 "$SOURCES"
