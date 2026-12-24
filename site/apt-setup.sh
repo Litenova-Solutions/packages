@@ -13,12 +13,13 @@ install -d -m 0755 /usr/share/keyrings /etc/apt/sources.list.d
 curl -fsSL https://packages.litenova.solutions/gpg.asc | gpg --dearmor --yes -o "$KEYRING"
 chmod 0644 "$KEYRING"
 
+ARCH="$(dpkg --print-architecture)"
 cat << EOF > "$SOURCES"
 Types: deb
 URIs: https://packages.litenova.solutions/apt
 Suites: stable
 Components: main
-Architectures: amd64 arm64
+Architectures: $ARCH
 Signed-By: $KEYRING
 EOF
 chmod 0644 "$SOURCES"

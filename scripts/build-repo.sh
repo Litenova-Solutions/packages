@@ -77,6 +77,9 @@ for ARCH in amd64 arm64; do
   PKG_DIR="dists/stable/main/binary-${ARCH}"
   dpkg-scanpackages --multiversion --arch "$ARCH" pool/main > "${PKG_DIR}/Packages"
   gzip -9c "${PKG_DIR}/Packages" > "${PKG_DIR}/Packages.gz"
+  mkdir -p "${PKG_DIR}/by-hash/SHA256"
+  cp "${PKG_DIR}/Packages" "${PKG_DIR}/by-hash/SHA256/$(sha256sum "${PKG_DIR}/Packages" | awk '{print $1}')"
+  cp "${PKG_DIR}/Packages.gz" "${PKG_DIR}/by-hash/SHA256/$(sha256sum "${PKG_DIR}/Packages.gz" | awk '{print $1}')"
 done
 
 cat > "$WORK_DIR/apt-release.conf" << 'EOF'
@@ -87,6 +90,7 @@ APT::FTPArchive::Release {
   Codename "stable";
   Architectures "amd64 arm64";
   Components "main";
+  Acquire-By-Hash "yes";
   Description "Official signed APT repository for LiteNova Solutions Linux packages";
 };
 EOF
