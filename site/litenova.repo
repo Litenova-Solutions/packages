@@ -1,0 +1,7 @@
+[litenova]
+name=LiteNova Solutions
+baseurl=https://packages.litenova.solutions/rpm/$basearch
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://packages.litenova.solutions/gpg.asc
