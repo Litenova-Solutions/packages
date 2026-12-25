@@ -36,13 +36,15 @@ sudo curl -fsSL https://packages.litenova.solutions/rpm/litenova.repo \
 sudo dnf install escmark
 ```
 
-## Signing Key
+## Signing and Provenance
 
 - Public key: `https://packages.litenova.solutions/gpg.asc`
 - Fingerprint: `89FDE4B9534B37A8D22CBC11774733266CAADEAF`
+- Provenance verification: Every `.deb` and `.rpm` downloaded from GitHub Releases is verified with `gh attestation verify` against the source repository before being published.
+- Signatures: APT `InRelease`/`Release.gpg` metadata, individual `.rpm` package headers (`gpgcheck=1`), and RPM `repomd.xml.asc` metadata (`repo_gpgcheck=1`) are signed with SHA-256.
 
 ## Adding a New LiteNova Product
 
 1. Add the repository slug (for example `Litenova-Solutions/MyTool`) to `repos.json`.
-2. Ensure its GitHub Releases attach `.deb` and `.rpm` packages.
+2. Ensure its GitHub Releases attach `.deb` and `.rpm` packages with GitHub build provenance attestations (`actions/attest-build-provenance`).
 3. The workflow in `.github/workflows/publish.yml` automatically syncs releases on schedule, manual dispatch, or `repository_dispatch` (`publish-release`).

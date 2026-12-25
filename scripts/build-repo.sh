@@ -51,6 +51,11 @@ for REPO in $REPOS; do
     TMP_FILE="$WORK_DIR/$NAME"
     curl -fsSL "${AUTH_HEADER[@]}" -o "$TMP_FILE" "$URL"
 
+    if [ "${SKIP_ATTESTATION_VERIFY:-0}" != "1" ]; then
+      echo "  Verifying GitHub SLSA attestation for ${NAME}..."
+      gh attestation verify "$TMP_FILE" --repo "$REPO"
+    fi
+
     if [[ "$NAME" == *.deb ]]; then
       PKG_NAME="$(dpkg-deb -f "$TMP_FILE" Package)"
       PREFIX="${PKG_NAME:0:1}"
@@ -97,24 +102,56 @@ EOF
 
 apt-ftparchive -c "$WORK_DIR/apt-release.conf" release dists/stable > dists/stable/Release
 
-gpg --batch --yes --pinentry-mode loopback \
+gpg --batch --no-tty --yes --pinentry-mode loopback \
   --passphrase-fd 3 \
   --local-user "$GPG_FINGERPRINT" \
   --digest-algo SHA256 \
   -abs -o dists/stable/Release.gpg dists/stable/Release 3<<<"$GPG_PASSPHRASE"
 
-gpg --batch --yes --pinentry-mode loopback \
+gpg --batch --no-tty --yes --pinentry-mode loopback \
   --passphrase-fd 3 \
   --local-user "$GPG_FINGERPRINT" \
   --digest-algo SHA256 \
   --clearsign -o dists/stable/InRelease dists/stable/Release 3<<<"$GPG_PASSPHRASE"
 popd >/dev/null
 
-# Generate RPM metadata (if createrepo_c is installed)
+# Sign individual RPM packages and generate signed RPM metadata
 if command -v createrepo_c >/dev/null 2>&1; then
+  if [ "$RPM_COUNT" -gt 0 ]; then
+    if ! command -v rpmsign >/dev/null 2>&1; then
+      echo "rpmsign is required to sign RPM packages (install the rpm package)." >&2
+      exit 1
+    fi
+
+    PASSPHRASE_FILE="$WORK_DIR/gpg-passphrase"
+    (umask 077 && printf '%s' "$GPG_PASSPHRASE" > "$PASSPHRASE_FILE")
+
+    RPM_MACROS_FILE="$WORK_DIR/rpmmacros"
+    cat > "$RPM_MACROS_FILE" << EOF
+%_signature gpg
+%_gpg_path ${GNUPGHOME:-$HOME/.gnupg}
+%_gpg_name ${GPG_FINGERPRINT}
+%__gpg /usr/bin/gpg
+%__gpg_sign_cmd %{__gpg} --batch --no-tty --no-verbose --no-armor --no-secmem-warning --pinentry-mode loopback --passphrase-file ${PASSPHRASE_FILE} --digest-algo sha256 -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
+EOF
+
+    RPM_DB_DIR="$WORK_DIR/rpmdb"
+    mkdir -p "$RPM_DB_DIR"
+    rpm --dbpath "$RPM_DB_DIR" --import "$ROOT_DIR/gpg.asc"
+
+    for ARCH in x86_64 aarch64; do
+      for RPM_FILE in "$OUT_DIR/rpm/$ARCH"/*.rpm; do
+        [ -e "$RPM_FILE" ] || continue
+        echo "Signing $(basename "$RPM_FILE")..."
+        rpmsign --macros="/usr/lib/rpm/macros:${RPM_MACROS_FILE}" --addsign "$RPM_FILE"
+        rpm --dbpath "$RPM_DB_DIR" --checksig "$RPM_FILE"
+      done
+    done
+  fi
+
   for ARCH in x86_64 aarch64; do
     createrepo_c "$OUT_DIR/rpm/$ARCH"
-    gpg --batch --yes --pinentry-mode loopback \
+    gpg --batch --no-tty --yes --pinentry-mode loopback \
       --passphrase-fd 3 \
       --local-user "$GPG_FINGERPRINT" \
       --digest-algo SHA256 \
