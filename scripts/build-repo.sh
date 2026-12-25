@@ -126,13 +126,29 @@ if command -v createrepo_c >/dev/null 2>&1; then
     PASSPHRASE_FILE="$WORK_DIR/gpg-passphrase"
     (umask 077 && printf '%s' "$GPG_PASSPHRASE" > "$PASSPHRASE_FILE")
 
-    RPM_MACROS_FILE="$WORK_DIR/rpmmacros"
-    cat > "$RPM_MACROS_FILE" << EOF
+    GPG_DIR="${GNUPGHOME:-$HOME/.gnupg}"
+    mkdir -p "$GPG_DIR"
+    chmod 700 "$GPG_DIR"
+    GPG_CONF_BACKUP="$WORK_DIR/gpg.conf.bak"
+    if [ -f "$GPG_DIR/gpg.conf" ]; then
+      cp "$GPG_DIR/gpg.conf" "$GPG_CONF_BACKUP"
+    fi
+    cat >> "$GPG_DIR/gpg.conf" << EOF
+batch
+no-tty
+pinentry-mode loopback
+passphrase-file ${PASSPHRASE_FILE}
+digest-algo SHA256
+EOF
+
+    RPM_MACROS_BACKUP="$WORK_DIR/rpmmacros.bak"
+    if [ -f "$HOME/.rpmmacros" ]; then
+      cp "$HOME/.rpmmacros" "$RPM_MACROS_BACKUP"
+    fi
+    cat > "$HOME/.rpmmacros" << EOF
 %_signature gpg
-%_gpg_path ${GNUPGHOME:-$HOME/.gnupg}
+%_gpg_path ${GPG_DIR}
 %_gpg_name ${GPG_FINGERPRINT}
-%__gpg /usr/bin/gpg
-%__gpg_sign_cmd %{__gpg} --batch --no-tty --no-verbose --no-armor --no-secmem-warning --pinentry-mode loopback --passphrase-file ${PASSPHRASE_FILE} --digest-algo sha256 -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
 EOF
 
     RPM_DB_DIR="$WORK_DIR/rpmdb"
@@ -143,10 +159,21 @@ EOF
       for RPM_FILE in "$OUT_DIR/rpm/$ARCH"/*.rpm; do
         [ -e "$RPM_FILE" ] || continue
         echo "Signing $(basename "$RPM_FILE")..."
-        rpmsign --macros="/usr/lib/rpm/macros:${RPM_MACROS_FILE}" --addsign "$RPM_FILE"
+        rpmsign --addsign "$RPM_FILE"
         rpm --dbpath "$RPM_DB_DIR" --checksig "$RPM_FILE"
       done
     done
+
+    if [ -f "$GPG_CONF_BACKUP" ]; then
+      mv "$GPG_CONF_BACKUP" "$GPG_DIR/gpg.conf"
+    else
+      rm -f "$GPG_DIR/gpg.conf"
+    fi
+    if [ -f "$RPM_MACROS_BACKUP" ]; then
+      mv "$RPM_MACROS_BACKUP" "$HOME/.rpmmacros"
+    else
+      rm -f "$HOME/.rpmmacros"
+    fi
   fi
 
   for ARCH in x86_64 aarch64; do
