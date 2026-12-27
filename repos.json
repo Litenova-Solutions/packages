@@ -1,6 +1,7 @@
 {
   "maxReleasesPerRepo": 5,
   "repositories": [
-    "Litenova-Solutions/EscMark"
+    "Litenova-Solutions/EscMark",
+    "Litenova-Solutions/WirePull"
   ]
 }
